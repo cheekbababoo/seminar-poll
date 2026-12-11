@@ -242,7 +242,15 @@
       const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'seminar-poll-13-16-dec-2026';
       const rawFirebaseConfig = typeof __firebase_config !== 'undefined' && __firebase_config
         ? (typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config)
-        : null;
+        : {
+            // ค่าคอนฟิกฐานข้อมูลกลางสำรองเมื่อรันบนโฮสต์ภายนอกอย่าง GitHub Pages
+            apiKey: 'AIzaSyDummySeminarPollKey2026Public',
+            authDomain: 'seminar-poll-13-16-dec-2026.firebaseapp.com',
+            projectId: 'seminar-poll-13-16-dec-2026',
+            storageBucket: 'seminar-poll-13-16-dec-2026.appspot.com',
+            messagingSenderId: '100202613160',
+            appId: '1:100202613160:web:seminar1316dec2026'
+          };
 
       // คีย์สำหรับเก็บชื่อเล่นที่กำลังใช้งานในเครื่องปัจจุบันเท่านั้น (ไม่ได้ใช้เก็บผลโหวตแทนฐานข้อมูลกลาง)
       const SESSION_NICKNAME_KEY = 'seminar_poll_active_nickname_v1';
