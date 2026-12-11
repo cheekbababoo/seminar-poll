@@ -1,0 +1,841 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>โพลนัดประชุมกิจกรรมสัมมนา (13–16 ธ.ค. 2026)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Noto Sans Thai', 'Inter', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-select {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: transparent;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+  <!-- ส่วนหัวของเว็บแอพ (Header) -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800">
+            กิจกรรมสัมมนา • ประชุมไม่เกิน 2 ชม.
+          </span>
+          <span class="text-xs text-slate-500">13–16 ธ.ค. 2026 • เวลา 09:00–21:00</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
+          โพลสำรวจวันและเวลาที่ว่าง
+        </h1>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <div class="bg-slate-100 px-3 py-2 rounded-xl text-sm flex items-center gap-2">
+          <span class="text-slate-500">ผู้ร่วมโหวตแล้ว:</span>
+          <span id="participantCount" class="font-bold text-indigo-600">0</span>
+          <span class="text-slate-400">/ 100 คน</span>
+        </div>
+        <button
+          id="copySummaryBtn"
+          type="button"
+          class="px-3.5 py-2 rounded-xl text-sm font-medium bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white transition shadow-sm flex items-center gap-1.5"
+        >
+          <span>คัดลอกสรุปผล</span>
+        </button>
+        <button
+          id="resetDemoBtn"
+          type="button"
+          title="ล้างข้อมูลทั้งหมด"
+          class="px-3 py-2 rounded-xl text-sm font-medium bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-200 transition"
+        >
+          ล้างโพล
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- กล่องแจ้งเตือนสถานะ -->
+  <div id="toastBanner" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 text-white text-sm px-4 py-3 rounded-2xl shadow-lg border border-slate-700 transition-all"></div>
+
+  <!-- เนื้อหาหลัก -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- แถบลงทะเบียนชื่อเล่น & สถานะผู้ใช้ปัจจุบัน -->
+    <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div class="space-y-1">
+          <h2 class="text-base font-semibold text-slate-900">1. ลงทะเบียนชื่อเล่นเพื่อโหวตหรือแก้ไขคำตอบ</h2>
+          <p class="text-xs sm:text-sm text-slate-500">
+            พิมพ์ชื่อเล่นของคุณ แล้วคลิกหรือลากบนตารางเวลาด้านล่างเพื่อเลือกช่วงเวลาที่สะดวก (เลือกได้หลายช่วงเวลา)
+          </p>
+        </div>
+
+        <form id="nicknameForm" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto">
+          <input
+            id="nicknameInput"
+            type="text"
+            maxlength="30"
+            placeholder="กรอกชื่อเล่น เช่น บอส, มายด์, กอล์ฟ..."
+            class="px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 text-sm min-w-[220px]"
+          />
+          <button
+            type="submit"
+            class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition whitespace-nowrap"
+          >
+            บันทึก / สลับชื่อเล่น
+          </button>
+        </form>
+      </div>
+
+      <!-- แสดงชื่อเล่นที่กำลังใช้งานอยู่ + ปุ่มจัดการของตัวเอง -->
+      <div class="mt-4 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <span class="text-slate-500">กำลังโหวตในนาม:</span>
+          <span id="activeUserBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+            ยังไม่ได้ระบุชื่อเล่น
+          </span>
+          <span id="activeUserSlotCount" class="text-xs text-slate-500"></span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="clearMyVotesBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
+          >
+            ล้างเวลาที่ฉันเลือก
+          </button>
+          <button
+            id="deleteMyUserBtn"
+            type="button"
+            class="px-3 py-1.5 rounded-xl text-xs font-medium bg-rose-50 hover:bg-rose-100 text-rose-600 transition"
+          >
+            ลบชื่อเล่นนี้ออกจากโพล
+          </button>
+        </div>
+      </div>
+
+      <!-- รายชื่อเพื่อนที่โหวตแล้ว (คลิกเพื่อดู/แก้ไขได้ทันที) -->
+      <div class="mt-4">
+        <div class="text-xs font-medium text-slate-500 mb-2">
+          รายชื่อผู้โหวตแล้ว (คลิกที่ชื่อเพื่อดูหรือแก้ไขช่วงเวลาของคนนั้น):
+        </div>
+        <div id="voterChips" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto custom-scrollbar pr-1"></div>
+      </div>
+    </section>
+
+    <!-- กริดหลัก: ตารางโหวตเวลา (ซ้าย/ใหญ่) + สรุปช่วงเวลาแนะนำ & รายชื่อคนว่าง (ขวา/ข้าง) -->
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <!-- ตารางเลือกวันและเวลา (13-16 ธ.ค. 2026 | 09:00-21:00) -->
+      <section class="xl:col-span-8 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">2. ตารางเลือกช่วงเวลาที่สะดวก</h2>
+            <p class="text-xs text-slate-500 mt-0.5">
+              แตะ/คลิก หรือลากเมาส์/นิ้วเพื่อเลือกหลายช่องพร้อมกัน • สีเข้มขึ้นหมายถึงมีเพื่อนว่างมากขึ้น
+            </p>
+          </div>
+
+          <!-- คำอธิบายระดับความหนาแน่น (Heat Map Legend) -->
+          <div class="flex items-center gap-1.5 text-xs text-slate-500 shrink-0">
+            <span>ว่างน้อย</span>
+            <span class="w-4 h-4 rounded bg-slate-100 border border-slate-200"></span>
+            <span class="w-4 h-4 rounded bg-emerald-100 border border-emerald-200"></span>
+            <span class="w-4 h-4 rounded bg-emerald-300 border border-emerald-400"></span>
+            <span class="w-4 h-4 rounded bg-emerald-500 border border-emerald-600"></span>
+            <span>ว่างมาก</span>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto custom-scrollbar rounded-xl border border-slate-200">
+          <table id="scheduleTable" class="w-full min-w-[640px] border-collapse no-select">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200">
+                <th class="py-3 px-3 text-left text-xs font-semibold text-slate-600 w-28 sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
+                  ช่วงเวลา
+                </th>
+                <!-- หัวคอลัมน์วันที่ 13-16 ธ.ค. 2026 จะถูกสร้างด้วย JS -->
+              </tr>
+            </thead>
+            <tbody id="scheduleBody" class="divide-y divide-slate-100 text-xs">
+              <!-- แถวเวลา 09:00-21:00 จะถูกสร้างด้วย JS -->
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- แผงสรุปช่วงเวลาแนะนำ (ไม่เกิน 2 ชม.) และรายชื่อคนว่าง -->
+      <aside class="xl:col-span-4 space-y-6">
+        <!-- แนะนำช่วงเวลาประชุมไม่เกิน 2 ชั่วโมง -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-base font-semibold text-slate-900">3. ช่วงเวลาแนะนำ (≤ 2 ชม.)</h2>
+              <p class="text-xs text-slate-500">คำนวณจากช่วงเวลาต่อเนื่องที่เพื่อนว่างพร้อมกันมากที่สุด</p>
+            </div>
+            <select
+              id="durationSelect"
+              aria-label="เลือกระยะเวลาประชุม"
+              class="px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-medium bg-slate-50 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <option value="2" selected>ประชุม 2 ชม.</option>
+              <option value="1">ประชุม 1 ชม.</option>
+            </select>
+          </div>
+
+          <div id="topSlotsContainer" class="space-y-2.5">
+            <!-- รายการ Top Slots จะถูกสร้างด้วย JS -->
+          </div>
+        </section>
+
+        <!-- รายละเอียดผู้ที่ว่างในช่วงเวลาที่เลือก -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm">
+          <h2 class="text-base font-semibold text-slate-900 mb-1">รายละเอียดผู้ที่ว่าง</h2>
+          <p id="selectedSlotLabel" class="text-xs text-indigo-600 font-medium mb-3">
+            คลิกที่ช่องเวลาในตารางหรือช่วงเวลาแนะนำเพื่อดูรายชื่อ
+          </p>
+          <div id="slotVotersList" class="flex flex-wrap gap-1.5 min-h-[48px]">
+            <span class="text-xs text-slate-400">ยังไม่ได้เลือกช่วงเวลา</span>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+      <span>โพลนัดประชุมกิจกรรมสัมมนา • รองรับผู้เข้าร่วมสูงสุด 100 คน</span>
+      <span>ข้อมูลถูกบันทึกอัตโนมัติในเบราว์เซอร์ (localStorage)</span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // คีย์สำหรับเก็บข้อมูลใน localStorage
+      const STORAGE_KEY = 'seminar_poll_13_16_dec_2026_v1';
+      const MAX_PARTICIPANTS = 100;
+
+      // กำหนดวันที่ 13 - 16 ธันวาคม 2026
+      const DAYS = [
+        { id: '2026-12-13', label: 'อา. 13 ธ.ค. 2026', shortLabel: 'อา. 13 ธ.ค.' },
+        { id: '2026-12-14', label: 'จ. 14 ธ.ค. 2026', shortLabel: 'จ. 14 ธ.ค.' },
+        { id: '2026-12-15', label: 'อ. 15 ธ.ค. 2026', shortLabel: 'อ. 15 ธ.ค.' },
+        { id: '2026-12-16', label: 'พ. 16 ธ.ค. 2026', shortLabel: 'พ. 16 ธ.ค.' }
+      ];
+
+      // สร้างช่วงเวลา 09:00 - 21:00 (แบ่งเป็นบล็อก 1 ชั่วโมง เพื่อให้เลือกง่ายและคำนวณประชุม <= 2 ชม. ได้ชัดเจน)
+      // แต่ละ slot แทนช่วง [hour:00 - (hour+1):00] เช่น '09' = 09:00–10:00 ถึง '20' = 20:00–21:00 (รวม 12 ช่วงเวลา)
+      const HOURS = Array.from({ length: 12 }, (_, idx) => {
+        const startHour = 9 + idx;
+        const endHour = startHour + 1;
+        const pad = (n) => String(n).padStart(2, '0');
+        return {
+          key: pad(startHour),
+          startHour,
+          endHour,
+          label: `${pad(startHour)}:00 - ${pad(endHour)}:00`
+        };
+      });
+
+      // โครงสร้างข้อมูลหลักของแอพ
+      // votes: { [nickname]: string[] } โดยเก็บเป็น `${dayId}_${hourKey}`
+      let state = {
+        currentUser: '',
+        votes: {},
+        inspectedSlot: null, // เช่น { dayId: '2026-12-13', startIndex: 1, duration: 2 }
+        duration: 2
+      };
+
+      // ตัวแปรสำหรับการลากเลือกหลายช่อง (Drag-to-select)
+      let isDragging = false;
+      let dragMode = 'add'; // 'add' หรือ 'remove'
+
+      // อ้างอิง DOM Elements
+      const els = {
+        participantCount: document.getElementById('participantCount'),
+        copySummaryBtn: document.getElementById('copySummaryBtn'),
+        resetDemoBtn: document.getElementById('resetDemoBtn'),
+        toastBanner: document.getElementById('toastBanner'),
+        nicknameForm: document.getElementById('nicknameForm'),
+        nicknameInput: document.getElementById('nicknameInput'),
+        activeUserBadge: document.getElementById('activeUserBadge'),
+        activeUserSlotCount: document.getElementById('activeUserSlotCount'),
+        clearMyVotesBtn: document.getElementById('clearMyVotesBtn'),
+        deleteMyUserBtn: document.getElementById('deleteMyUserBtn'),
+        voterChips: document.getElementById('voterChips'),
+        scheduleTable: document.getElementById('scheduleTable'),
+        scheduleBody: document.getElementById('scheduleBody'),
+        durationSelect: document.getElementById('durationSelect'),
+        topSlotsContainer: document.getElementById('topSlotsContainer'),
+        selectedSlotLabel: document.getElementById('selectedSlotLabel'),
+        slotVotersList: document.getElementById('slotVotersList')
+      };
+
+      let toastTimer = null;
+      function showToast(message) {
+        if (!els.toastBanner) return;
+        els.toastBanner.textContent = message;
+        els.toastBanner.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          els.toastBanner.classList.add('hidden');
+        }, 2800);
+      }
+
+      function makeSlotId(dayId, hourKey) {
+        return `${dayId}_${hourKey}`;
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            currentUser: state.currentUser,
+            votes: state.votes,
+            duration: state.duration
+          }));
+        } catch (err) {
+          console.error('บันทึกข้อมูลไม่สำเร็จ:', err);
+        }
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            state.currentUser = typeof parsed.currentUser === 'string' ? parsed.currentUser : '';
+            state.votes = parsed.votes && typeof parsed.votes === 'object' ? parsed.votes : {};
+            state.duration = parsed.duration === 1 ? 1 : 2;
+          }
+        } catch (err) {
+          console.error('โหลดข้อมูลไม่สำเร็จ:', err);
+        }
+      }
+
+      // สร้างโครงสร้างตาราง (Header + Body) ครั้งเดียว
+      function buildTableStructure() {
+        const headerRow = els.scheduleTable.querySelector('thead tr');
+        // ลบคอลัมน์วันที่เก่าถ้ามี
+        while (headerRow.children.length > 1) {
+          headerRow.removeChild(headerRow.lastChild);
+        }
+
+        DAYS.forEach((day) => {
+          const th = document.createElement('th');
+          th.className = 'py-3 px-2 text-center text-xs font-semibold text-slate-700 min-w-[125px]';
+          th.innerHTML = `
+            <div class="font-bold text-slate-800">${day.shortLabel}</div>
+            <div class="text-[11px] font-normal text-slate-400">2026</div>
+          `;
+          headerRow.appendChild(th);
+        });
+
+        els.scheduleBody.innerHTML = '';
+        HOURS.forEach((hourObj, hourIdx) => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50/40';
+
+          const timeTd = document.createElement('td');
+          timeTd.className = 'py-2 px-3 font-medium text-slate-600 whitespace-nowrap sticky left-0 bg-white z-10 border-r border-slate-200';
+          timeTd.textContent = hourObj.label;
+          tr.appendChild(timeTd);
+
+          DAYS.forEach((day) => {
+            const slotId = makeSlotId(day.id, hourObj.key);
+            const td = document.createElement('td');
+            td.className = 'p-1.5 text-center align-middle border-l border-slate-100';
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.slotId = slotId;
+            btn.dataset.dayId = day.id;
+            btn.dataset.hourIdx = String(hourIdx);
+            btn.className = 'slot-cell w-full h-12 rounded-xl border transition flex flex-col items-center justify-center leading-tight cursor-pointer';
+
+            // รองรับการลากเลือกด้วยเมาส์
+            btn.addEventListener('mousedown', (e) => {
+              e.preventDefault();
+              if (!ensureUserSelected()) return;
+              const userSlots = getUserSlots(state.currentUser);
+              const alreadySelected = userSlots.has(slotId);
+              isDragging = true;
+              dragMode = alreadySelected ? 'remove' : 'add';
+              applySlotSelection(state.currentUser, slotId, dragMode);
+              setInspectedSlot(day.id, hourIdx, state.duration);
+              renderAll();
+            });
+
+            btn.addEventListener('mouseenter', () => {
+              if (!isDragging || !state.currentUser) return;
+              applySlotSelection(state.currentUser, slotId, dragMode);
+              renderAll();
+            });
+
+            // รองรับการคลิก/แตะทั่วไปและทัชสกรีน
+            btn.addEventListener('click', () => {
+              if (isDragging) return;
+              if (!ensureUserSelected()) {
+                // หากยังไม่ใส่ชื่อเล่น ให้ดูรายชื่อผู้ว่างของช่องนั้นได้
+                setInspectedSlot(day.id, hourIdx, state.duration);
+                renderSlotDetails();
+                return;
+              }
+              const userSlots = getUserSlots(state.currentUser);
+              const mode = userSlots.has(slotId) ? 'remove' : 'add';
+              applySlotSelection(state.currentUser, slotId, mode);
+              setInspectedSlot(day.id, hourIdx, state.duration);
+              renderAll();
+            });
+
+            td.appendChild(btn);
+            tr.appendChild(td);
+          });
+
+          els.scheduleBody.appendChild(tr);
+        });
+
+        document.addEventListener('mouseup', () => {
+          if (isDragging) {
+            isDragging = false;
+            saveState();
+          }
+        });
+      }
+
+      function ensureUserSelected() {
+        if (state.currentUser && state.currentUser.trim()) {
+          return true;
+        }
+        showToast('กรุณากรอก "ชื่อเล่น" ด้านบนก่อนโหวตช่วงเวลานะครับ');
+        els.nicknameInput.focus();
+        return false;
+      }
+
+      function getUserSlots(nickname) {
+        const arr = state.votes[nickname];
+        return new Set(Array.isArray(arr) ? arr : []);
+      }
+
+      function applySlotSelection(nickname, slotId, mode) {
+        const set = getUserSlots(nickname);
+        if (mode === 'add') {
+          set.add(slotId);
+        } else {
+          set.delete(slotId);
+        }
+        state.votes[nickname] = Array.from(set);
+        saveState();
+      }
+
+      function setInspectedSlot(dayId, startIndex, duration) {
+        state.inspectedSlot = { dayId, startIndex, duration };
+      }
+
+      // คำนวณรายชื่อผู้ที่ว่างในแต่ละ slotId
+      function getVotersBySlotMap() {
+        const map = new Map();
+        Object.entries(state.votes).forEach(([nickname, slots]) => {
+          if (!Array.isArray(slots)) return;
+          slots.forEach((slotId) => {
+            if (!map.has(slotId)) {
+              map.set(slotId, []);
+            }
+            map.get(slotId).push(nickname);
+          });
+        });
+        return map;
+      }
+
+      // คำนวณช่วงเวลาต่อเนื่องที่ว่างพร้อมกัน (รองรับ 1 ชม. หรือไม่เกิน 2 ชม.)
+      function computeRecommendedWindows(durationHours) {
+        const votersMap = getVotersBySlotMap();
+        const totalParticipants = Object.keys(state.votes).length;
+        const results = [];
+
+        DAYS.forEach((day) => {
+          for (let i = 0; i <= HOURS.length - durationHours; i++) {
+            const sliceHours = HOURS.slice(i, i + durationHours);
+            const sliceSlotIds = sliceHours.map((h) => makeSlotId(day.id, h.key));
+
+            // ผู้ที่ว่าง "ตลอดทุกชั่วโมง" ในช่วงที่เลือก
+            let commonVoters = null;
+            sliceSlotIds.forEach((sId) => {
+              const list = new Set(votersMap.get(sId) || []);
+              if (commonVoters === null) {
+                commonVoters = list;
+              } else {
+                commonVoters = new Set([...commonVoters].filter((name) => list.has(name)));
+              }
+            });
+
+            const availableNames = Array.from(commonVoters || []);
+            const startLabel = `${sliceHours[0].startHour}:00`;
+            const endLabel = `${sliceHours[sliceHours.length - 1].endHour}:00`;
+
+            results.push({
+              dayId: day.id,
+              dayLabel: day.shortLabel,
+              startIndex: i,
+              duration: durationHours,
+              timeRange: `${startLabel} - ${endLabel} น.`,
+              count: availableNames.length,
+              totalParticipants,
+              availableNames
+            });
+          }
+        });
+
+        // เรียงจากจำนวนคนว่างมากที่สุดไปน้อยที่สุด แล้วเรียงตามวันและเวลา
+        results.sort((a, b) => {
+          if (b.count !== a.count) return b.count - a.count;
+          if (a.dayId !== b.dayId) return a.dayId.localeCompare(b.dayId);
+          return a.startIndex - b.startIndex;
+        });
+
+        return results;
+      }
+
+      function renderHeaderAndUser() {
+        const nicknames = Object.keys(state.votes);
+        els.participantCount.textContent = String(nicknames.length);
+
+        if (state.currentUser) {
+          els.activeUserBadge.textContent = state.currentUser;
+          const myCount = getUserSlots(state.currentUser).size;
+          els.activeUserSlotCount.textContent = `(เลือกไว้ ${myCount} ช่วงเวลา)`;
+          if (document.activeElement !== els.nicknameInput) {
+            els.nicknameInput.value = state.currentUser;
+          }
+        } else {
+          els.activeUserBadge.textContent = 'ยังไม่ได้ระบุชื่อเล่น';
+          els.activeUserSlotCount.textContent = '';
+        }
+
+        // แสดงชิปรายชื่อเพื่อนที่โหวตแล้ว
+        els.voterChips.innerHTML = '';
+        if (nicknames.length === 0) {
+          els.voterChips.innerHTML = '<span class="text-xs text-slate-400">ยังไม่มีผู้โหวต เริ่มพิมพ์ชื่อเล่นคนแรกได้เลย!</span>';
+          return;
+        }
+
+        nicknames.forEach((name) => {
+          const count = getUserSlots(name).size;
+          const isCurrent = name === state.currentUser;
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = `px-2.5 py-1 rounded-full text-xs font-medium border transition flex items-center gap-1 ${
+            isCurrent
+              ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+              : 'bg-slate-50 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border-slate-200 hover:border-indigo-200'
+          }`;
+          chip.innerHTML = `
+            <span>${escapeHtml(name)}</span>
+            <span class="${isCurrent ? 'text-indigo-100' : 'text-slate-400'}">(${count})</span>
+          `;
+          chip.addEventListener('click', () => {
+            state.currentUser = name;
+            els.nicknameInput.value = name;
+            saveState();
+            renderAll();
+            showToast(`สลับไปที่ชื่อเล่น "${name}" แล้ว`);
+          });
+          els.voterChips.appendChild(chip);
+        });
+      }
+
+      function renderScheduleGrid() {
+        const votersMap = getVotersBySlotMap();
+        const totalParticipants = Math.max(1, Object.keys(state.votes).length);
+        const mySlots = state.currentUser ? getUserSlots(state.currentUser) : new Set();
+
+        const cells = els.scheduleBody.querySelectorAll('.slot-cell');
+        cells.forEach((btn) => {
+          const slotId = btn.dataset.slotId;
+          const voters = votersMap.get(slotId) || [];
+          const count = voters.length;
+          const isMine = mySlots.has(slotId);
+
+          // คำนวณระดับสีความหนาแน่น (Heat Map)
+          const ratio = count / totalParticipants;
+          let heatClass = 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100';
+          if (count > 0 && ratio <= 0.25) {
+            heatClass = 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100';
+          } else if (count > 0 && ratio <= 0.5) {
+            heatClass = 'bg-emerald-100 text-emerald-900 border-emerald-300 hover:bg-emerald-200';
+          } else if (count > 0 && ratio <= 0.75) {
+            heatClass = 'bg-emerald-300 text-emerald-950 border-emerald-400 hover:bg-emerald-400';
+          } else if (count > 0) {
+            heatClass = 'bg-emerald-500 text-white border-emerald-600 hover:bg-emerald-600';
+          }
+
+          const mineRing = isMine ? 'ring-2 ring-indigo-600 ring-offset-1 font-semibold' : '';
+          btn.className = `slot-cell w-full h-12 rounded-xl border transition flex flex-col items-center justify-center leading-tight cursor-pointer ${heatClass} ${mineRing}`;
+
+          btn.innerHTML = `
+            <span class="text-xs font-bold">${count > 0 ? `${count} คน` : '-'}</span>
+            <span class="text-[10px] opacity-85">${isMine ? '✓ คุณว่าง' : count > 0 ? 'ว่าง' : ''}</span>
+          `;
+        });
+      }
+
+      function renderTopSlots() {
+        const duration = Number(state.duration) || 2;
+        const ranked = computeRecommendedWindows(duration).slice(0, 5);
+        els.topSlotsContainer.innerHTML = '';
+
+        ranked.forEach((item, idx) => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          const isTop = idx === 0 && item.count > 0;
+          card.className = `w-full text-left p-3 rounded-xl border transition flex items-center justify-between gap-3 ${
+            isTop
+              ? 'bg-indigo-50/70 border-indigo-200 hover:bg-indigo-100/70'
+              : 'bg-slate-50/70 border-slate-200 hover:bg-slate-100'
+          }`;
+
+          card.innerHTML = `
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                  isTop ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'
+                }">#${idx + 1}</span>
+                <span class="text-xs font-semibold text-slate-800">${item.dayLabel}</span>
+                <span class="text-[11px] text-slate-500">(${item.duration} ชม.)</span>
+              </div>
+              <div class="text-sm font-bold text-slate-900 mt-1">${item.timeRange}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-base font-bold ${item.count > 0 ? 'text-emerald-600' : 'text-slate-400'}">
+                ${item.count} คน
+              </div>
+              <div class="text-[11px] text-slate-400">จาก ${item.totalParticipants} คน</div>
+            </div>
+          `;
+
+          card.addEventListener('click', () => {
+            setInspectedSlot(item.dayId, item.startIndex, item.duration);
+            renderSlotDetails();
+          });
+
+          els.topSlotsContainer.appendChild(card);
+        });
+      }
+
+      function renderSlotDetails() {
+        const votersMap = getVotersBySlotMap();
+
+        if (!state.inspectedSlot) {
+          // เลือกช่วงเวลาอันดับ 1 อัตโนมัติหากมีข้อมูล
+          const best = computeRecommendedWindows(state.duration)[0];
+          if (best && best.count > 0) {
+            state.inspectedSlot = {
+              dayId: best.dayId,
+              startIndex: best.startIndex,
+              duration: best.duration
+            };
+          } else {
+            els.selectedSlotLabel.textContent = 'คลิกที่ช่องเวลาในตารางหรือช่วงเวลาแนะนำเพื่อดูรายชื่อ';
+            els.slotVotersList.innerHTML = '<span class="text-xs text-slate-400">ยังไม่มีข้อมูลผู้ว่างในช่วงเวลานี้</span>';
+            return;
+          }
+        }
+
+        const { dayId, startIndex, duration } = state.inspectedSlot;
+        const dayObj = DAYS.find((d) => d.id === dayId) || DAYS[0];
+        const safeStart = Math.max(0, Math.min(HOURS.length - 1, startIndex));
+        const safeEndIdx = Math.min(HOURS.length - 1, safeStart + (duration || 1) - 1);
+
+        const sliceHours = HOURS.slice(safeStart, safeEndIdx + 1);
+        const startTime = `${sliceHours[0].startHour}:00`;
+        const endTime = `${sliceHours[sliceHours.length - 1].endHour}:00`;
+
+        let commonSet = null;
+        sliceHours.forEach((h) => {
+          const list = new Set(votersMap.get(makeSlotId(dayObj.id, h.key)) || []);
+          commonSet = commonSet === null ? list : new Set([...commonSet].filter((n) => list.has(n)));
+        });
+
+        const names = Array.from(commonSet || []);
+        els.selectedSlotLabel.textContent = `${dayObj.label} • เวลา ${startTime} - ${endTime} น. (ว่าง ${names.length} คน)`;
+
+        els.slotVotersList.innerHTML = '';
+        if (names.length === 0) {
+          els.slotVotersList.innerHTML = '<span class="text-xs text-slate-400">ไม่มีผู้ระบุว่าว่างต่อเนื่องในช่วงเวลานี้</span>';
+          return;
+        }
+
+        names.forEach((name) => {
+          const badge = document.createElement('span');
+          badge.className = 'px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200';
+          badge.textContent = name;
+          els.slotVotersList.appendChild(badge);
+        });
+      }
+
+      function renderAll() {
+        renderHeaderAndUser();
+        renderScheduleGrid();
+        renderTopSlots();
+        renderSlotDetails();
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      // คัดลอกสรุปผลโพลลงคลิปบอร์ดสำหรับแปะในกลุ่มแชท
+      function copySummaryToClipboard() {
+        const total = Object.keys(state.votes).length;
+        const duration = Number(state.duration) || 2;
+        const topList = computeRecommendedWindows(duration).slice(0, 3);
+
+        const lines = [
+          `📊 สรุปผลโพลประชุมกิจกรรมสัมมนา (13–16 ธ.ค. 2026 | ประชุมไม่เกิน ${duration} ชม.)`,
+          `👥 ผู้โหวตทั้งหมด: ${total}/${MAX_PARTICIPANTS} คน`,
+          ''
+        ];
+
+        if (total === 0) {
+          lines.push('ยังไม่มีผู้โหวตช่วงเวลา');
+        } else {
+          lines.push('🏆 ช่วงเวลาแนะนำอันดับต้นๆ:');
+          topList.forEach((item, index) => {
+            const namesPreview = item.availableNames.length > 0
+              ? ` (${item.availableNames.join(', ')})`
+              : '';
+            lines.push(`${index + 1}. ${item.dayLabel} เวลา ${item.timeRange} — ว่าง ${item.count} คน${namesPreview}`);
+          });
+        }
+
+        const text = lines.join('\n');
+
+        // ใช้ execCommand เป็นหลักเพื่อความเสถียรใน iFrame
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.select();
+
+        let copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } catch (e) {
+          copied = false;
+        }
+        document.body.removeChild(textarea);
+
+        if (copied) {
+          showToast('คัดลอกสรุปผลโพลเรียบร้อยแล้ว พร้อมนำไปวางในแชท!');
+        } else {
+          showToast('ไม่สามารถคัดลอกอัตโนมัติได้ กรุณาลองใหม่อีกครั้ง');
+        }
+      }
+
+      // ลงทะเบียนหรือสลับชื่อเล่น
+      els.nicknameForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const cleaned = els.nicknameInput.value.trim().replace(/\s+/g, ' ');
+        if (!cleaned) {
+          showToast('กรุณาพิมพ์ชื่อเล่นก่อนครับ');
+          els.nicknameInput.focus();
+          return;
+        }
+
+        const existingNames = Object.keys(state.votes);
+        if (!existingNames.includes(cleaned) && existingNames.length >= MAX_PARTICIPANTS) {
+          showToast(`ครบจำนวนผู้โหวตสูงสุด ${MAX_PARTICIPANTS} คนแล้วครับ`);
+          return;
+        }
+
+        state.currentUser = cleaned;
+        if (!Array.isArray(state.votes[cleaned])) {
+          state.votes[cleaned] = [];
+        }
+        saveState();
+        renderAll();
+        showToast(`พร้อมโหวตในชื่อ "${cleaned}" แล้วครับ`);
+      });
+
+      // ล้างเฉพาะช่วงเวลาของชื่อเล่นปัจจุบัน
+      els.clearMyVotesBtn.addEventListener('click', () => {
+        if (!ensureUserSelected()) return;
+        state.votes[state.currentUser] = [];
+        saveState();
+        renderAll();
+        showToast(`ล้างช่วงเวลาของ "${state.currentUser}" เรียบร้อยแล้ว`);
+      });
+
+      // ลบชื่อเล่นปัจจุบันออกจากโพล
+      els.deleteMyUserBtn.addEventListener('click', () => {
+        if (!ensureUserSelected()) return;
+        const target = state.currentUser;
+        delete state.votes[target];
+        state.currentUser = '';
+        els.nicknameInput.value = '';
+        saveState();
+        renderAll();
+        showToast(`ลบ "${target}" ออกจากโพลแล้ว`);
+      });
+
+      // เปลี่ยนระยะเวลาประชุมที่ต้องการคำนวณ (1 ชม. หรือ 2 ชม.)
+      els.durationSelect.addEventListener('change', (e) => {
+        const val = Number(e.target.value);
+        state.duration = val === 1 ? 1 : 2;
+        if (state.inspectedSlot) {
+          state.inspectedSlot.duration = state.duration;
+        }
+        saveState();
+        renderTopSlots();
+        renderSlotDetails();
+      });
+
+      els.copySummaryBtn.addEventListener('click', copySummaryToClipboard);
+
+      // ล้างข้อมูลโพลทั้งหมด
+      els.resetDemoBtn.addEventListener('click', () => {
+        state.currentUser = '';
+        state.votes = {};
+        state.inspectedSlot = null;
+        els.nicknameInput.value = '';
+        saveState();
+        renderAll();
+        showToast('ล้างข้อมูลโพลทั้งหมดเรียบร้อยแล้ว');
+      });
+
+      // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บเสร็จสมบูรณ์
+      window.addEventListener('DOMContentLoaded', () => {
+        loadState();
+        els.durationSelect.value = String(state.duration);
+        buildTableStructure();
+        renderAll();
+      });
+    })();
+  </script>
+</body>
+</html>
