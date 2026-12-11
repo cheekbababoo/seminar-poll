@@ -40,6 +40,11 @@
             กิจกรรมสัมมนา • ประชุมไม่เกิน 2 ชม.
           </span>
           <span class="text-xs text-slate-500">13–16 ธ.ค. 2026 • เวลา 09:00–21:00</span>
+          <!-- แสดงสถานะการเชื่อมต่อฐานข้อมูลกลางแบบเรียลไทม์ -->
+          <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">
+            <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+            กำลังเชื่อมต่อฐานข้อมูลกลาง...
+          </span>
         </div>
         <h1 class="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
           โพลสำรวจวันและเวลาที่ว่าง
@@ -221,16 +226,26 @@
   <footer class="bg-white border-t border-slate-200 py-4 mt-8">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
       <span>โพลนัดประชุมกิจกรรมสัมมนา • รองรับผู้เข้าร่วมสูงสุด 100 คน</span>
-      <span>ข้อมูลถูกบันทึกอัตโนมัติในเบราว์เซอร์ (localStorage)</span>
+      <span>ซิงก์ผลโหวตสดผ่านฐานข้อมูลกลาง • เปิดใช้ได้ทุกเครื่องบนลิงก์เดียว</span>
     </div>
   </footer>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
     (function () {
       'use strict';
 
-      // คีย์สำหรับเก็บข้อมูลใน localStorage
-      const STORAGE_KEY = 'seminar_poll_13_16_dec_2026_v1';
+      // กำหนดค่าการเชื่อมต่อฐานข้อมูลกลาง (รองรับตัวแปรสภาพแวดล้อมหรือค่าตั้งต้นสำหรับโพลนี้)
+      const appId = typeof __app_id !== 'undefined' && __app_id ? __app_id : 'seminar-poll-13-16-dec-2026';
+      const rawFirebaseConfig = typeof __firebase_config !== 'undefined' && __firebase_config
+        ? (typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config)
+        : null;
+
+      // คีย์สำหรับเก็บชื่อเล่นที่กำลังใช้งานในเครื่องปัจจุบันเท่านั้น (ไม่ได้ใช้เก็บผลโหวตแทนฐานข้อมูลกลาง)
+      const SESSION_NICKNAME_KEY = 'seminar_poll_active_nickname_v1';
       const MAX_PARTICIPANTS = 100;
 
       // กำหนดวันที่ 13 - 16 ธันวาคม 2026
@@ -241,8 +256,7 @@
         { id: '2026-12-16', label: 'พ. 16 ธ.ค. 2026', shortLabel: 'พ. 16 ธ.ค.' }
       ];
 
-      // สร้างช่วงเวลา 09:00 - 21:00 (แบ่งเป็นบล็อก 1 ชั่วโมง เพื่อให้เลือกง่ายและคำนวณประชุม <= 2 ชม. ได้ชัดเจน)
-      // แต่ละ slot แทนช่วง [hour:00 - (hour+1):00] เช่น '09' = 09:00–10:00 ถึง '20' = 20:00–21:00 (รวม 12 ช่วงเวลา)
+      // สร้างช่วงเวลา 09:00 - 21:00 (บล็อกละ 1 ชั่วโมง รวม 12 ช่วงเวลา)
       const HOURS = Array.from({ length: 12 }, (_, idx) => {
         const startHour = 9 + idx;
         const endHour = startHour + 1;
@@ -255,14 +269,19 @@
         };
       });
 
-      // โครงสร้างข้อมูลหลักของแอพ
-      // votes: { [nickname]: string[] } โดยเก็บเป็น `${dayId}_${hourKey}`
+      // สถานะหลักของแอพ: ข้อมูล votes มาจาก Firestore แบบเรียลไทม์
       let state = {
         currentUser: '',
         votes: {},
-        inspectedSlot: null, // เช่น { dayId: '2026-12-13', startIndex: 1, duration: 2 }
-        duration: 2
+        inspectedSlot: null,
+        duration: 2,
+        isCloudReady: false
       };
+
+      let db = null;
+      let auth = null;
+      let currentUserAuth = null;
+      let unsubscribeVotes = null;
 
       // ตัวแปรสำหรับการลากเลือกหลายช่อง (Drag-to-select)
       let isDragging = false;
@@ -270,6 +289,7 @@
 
       // อ้างอิง DOM Elements
       const els = {
+        syncStatusBadge: document.getElementById('syncStatusBadge'),
         participantCount: document.getElementById('participantCount'),
         copySummaryBtn: document.getElementById('copySummaryBtn'),
         resetDemoBtn: document.getElementById('resetDemoBtn'),
@@ -300,41 +320,169 @@
         }, 2800);
       }
 
+      function setSyncStatus(status) {
+        if (!els.syncStatusBadge) return;
+        if (status === 'live') {
+          els.syncStatusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200';
+          els.syncStatusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500"></span>ซิงก์ผลโหวตสดแล้ว';
+        } else if (status === 'error') {
+          els.syncStatusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-rose-50 text-rose-700 border border-rose-200';
+          els.syncStatusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-500"></span>เชื่อมต่อฐานข้อมูลไม่สำเร็จ';
+        } else {
+          els.syncStatusBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200';
+          els.syncStatusBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>กำลังเชื่อมต่อฐานข้อมูลกลาง...';
+        }
+      }
+
       function makeSlotId(dayId, hourKey) {
         return `${dayId}_${hourKey}`;
       }
 
-      function saveState() {
+      // แปลงชื่อเล่นเป็น Document ID ที่ปลอดภัยสำหรับ Firestore
+      function getVoterDocId(nickname) {
+        return encodeURIComponent(nickname.trim().toLowerCase());
+      }
+
+      function getVotesCollectionRef() {
+        return collection(db, 'artifacts', appId, 'public', 'data', 'seminar_votes');
+      }
+
+      function loadSessionNickname() {
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            currentUser: state.currentUser,
-            votes: state.votes,
-            duration: state.duration
-          }));
+          const savedNick = sessionStorage.getItem(SESSION_NICKNAME_KEY);
+          if (savedNick) {
+            state.currentUser = savedNick;
+          }
         } catch (err) {
-          console.error('บันทึกข้อมูลไม่สำเร็จ:', err);
+          console.error('อ่านชื่อเล่นที่ใช้งานอยู่ไม่สำเร็จ:', err);
         }
       }
 
-      function loadState() {
+      function saveSessionNickname(nickname) {
         try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return;
-          const parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') {
-            state.currentUser = typeof parsed.currentUser === 'string' ? parsed.currentUser : '';
-            state.votes = parsed.votes && typeof parsed.votes === 'object' ? parsed.votes : {};
-            state.duration = parsed.duration === 1 ? 1 : 2;
+          if (nickname) {
+            sessionStorage.setItem(SESSION_NICKNAME_KEY, nickname);
+          } else {
+            sessionStorage.removeItem(SESSION_NICKNAME_KEY);
           }
         } catch (err) {
-          console.error('โหลดข้อมูลไม่สำเร็จ:', err);
+          console.error('บันทึกชื่อเล่นที่ใช้งานอยู่ไม่สำเร็จ:', err);
+        }
+      }
+
+      // บันทึกโหวตของชื่อเล่นลงฐานข้อมูลกลาง Firestore
+      async function persistUserVotesToCloud(nickname, slotsArray) {
+        if (!nickname) return;
+        if (!db || !currentUserAuth || !state.isCloudReady) {
+          showToast('กำลังเชื่อมต่อฐานข้อมูลกลาง กรุณารอสักครู่แล้วลองใหม่');
+          return;
+        }
+        try {
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'seminar_votes', getVoterDocId(nickname));
+          await setDoc(docRef, {
+            nickname,
+            slots: Array.from(new Set(slotsArray)),
+            updatedAt: Date.now()
+          });
+        } catch (err) {
+          console.error('บันทึกโหวตขึ้นฐานข้อมูลกลางไม่สำเร็จ:', err);
+          setSyncStatus('error');
+          showToast('บันทึกข้อมูลขึ้นคลาวด์ไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
+        }
+      }
+
+      // ลบรายชื่อผู้โหวตออกจากฐานข้อมูลกลาง
+      async function removeUserFromCloud(nickname) {
+        if (!nickname || !db || !currentUserAuth || !state.isCloudReady) return;
+        try {
+          const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'seminar_votes', getVoterDocId(nickname));
+          await deleteDoc(docRef);
+        } catch (err) {
+          console.error('ลบข้อมูลผู้โหวตไม่สำเร็จ:', err);
+          showToast('ลบข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        }
+      }
+
+      // ล้างข้อมูลโพลทั้งหมดในฐานข้อมูลกลาง
+      async function clearAllVotesInCloud() {
+        if (!db || !currentUserAuth || !state.isCloudReady) {
+          showToast('กำลังเชื่อมต่อฐานข้อมูลกลาง กรุณารอสักครู่');
+          return;
+        }
+        try {
+          const snap = await getDocs(getVotesCollectionRef());
+          const deletions = snap.docs.map((d) => deleteDoc(d.ref));
+          await Promise.all(deletions);
+          showToast('ล้างข้อมูลโพลทั้งหมดบนฐานข้อมูลกลางเรียบร้อยแล้ว');
+        } catch (err) {
+          console.error('ล้างข้อมูลทั้งหมดไม่สำเร็จ:', err);
+          showToast('ล้างข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        }
+      }
+
+      // เริ่มต้นระบบ Auth และรับฟังข้อมูลโหวตแบบ Real-time
+      async function initCloudSync() {
+        setSyncStatus('connecting');
+        if (!rawFirebaseConfig) {
+          setSyncStatus('error');
+          showToast('ไม่พบการตั้งค่าฐานข้อมูลกลาง (__firebase_config)');
+          return;
+        }
+
+        try {
+          const app = initializeApp(rawFirebaseConfig);
+          auth = getAuth(app);
+          db = getFirestore(app);
+
+          if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+            await signInWithCustomToken(auth, __initial_auth_token);
+          } else {
+            await signInAnonymously(auth);
+          }
+
+          currentUserAuth = auth.currentUser;
+          if (!currentUserAuth) {
+            throw new Error('ไม่สามารถยืนยันตัวตนเพื่อเชื่อมต่อฐานข้อมูลได้');
+          }
+
+          state.isCloudReady = true;
+          setSyncStatus('live');
+
+          if (unsubscribeVotes) {
+            unsubscribeVotes();
+          }
+
+          // รับฟังการเปลี่ยนแปลงของทุกคนแบบเรียลไทม์ (ไม่ใช้ orderBy/compound query ใน Firestore เพื่อเลี่ยงปัญหา Index)
+          unsubscribeVotes = onSnapshot(
+            getVotesCollectionRef(),
+            (snapshot) => {
+              const latestVotes = {};
+              snapshot.forEach((docSnap) => {
+                const data = docSnap.data();
+                if (data && typeof data.nickname === 'string' && data.nickname.trim()) {
+                  latestVotes[data.nickname.trim()] = Array.isArray(data.slots) ? data.slots : [];
+                }
+              });
+              state.votes = latestVotes;
+              setSyncStatus('live');
+              renderAll();
+            },
+            (err) => {
+              console.error('เกิดข้อผิดพลาดระหว่างซิงก์ข้อมูลเรียลไทม์:', err);
+              setSyncStatus('error');
+              showToast('การซิงก์ข้อมูลสดขัดข้อง กรุณารีเฟรชหน้าเว็บ');
+            }
+          );
+        } catch (err) {
+          console.error('เริ่มต้นฐานข้อมูลกลางไม่สำเร็จ:', err);
+          setSyncStatus('error');
+          showToast('เชื่อมต่อฐานข้อมูลกลางไม่สำเร็จ');
         }
       }
 
       // สร้างโครงสร้างตาราง (Header + Body) ครั้งเดียว
       function buildTableStructure() {
         const headerRow = els.scheduleTable.querySelector('thead tr');
-        // ลบคอลัมน์วันที่เก่าถ้ามี
         while (headerRow.children.length > 1) {
           headerRow.removeChild(headerRow.lastChild);
         }
@@ -379,14 +527,14 @@
               const alreadySelected = userSlots.has(slotId);
               isDragging = true;
               dragMode = alreadySelected ? 'remove' : 'add';
-              applySlotSelection(state.currentUser, slotId, dragMode);
+              applyLocalSlotSelection(state.currentUser, slotId, dragMode);
               setInspectedSlot(day.id, hourIdx, state.duration);
               renderAll();
             });
 
             btn.addEventListener('mouseenter', () => {
               if (!isDragging || !state.currentUser) return;
-              applySlotSelection(state.currentUser, slotId, dragMode);
+              applyLocalSlotSelection(state.currentUser, slotId, dragMode);
               renderAll();
             });
 
@@ -394,16 +542,16 @@
             btn.addEventListener('click', () => {
               if (isDragging) return;
               if (!ensureUserSelected()) {
-                // หากยังไม่ใส่ชื่อเล่น ให้ดูรายชื่อผู้ว่างของช่องนั้นได้
                 setInspectedSlot(day.id, hourIdx, state.duration);
                 renderSlotDetails();
                 return;
               }
               const userSlots = getUserSlots(state.currentUser);
               const mode = userSlots.has(slotId) ? 'remove' : 'add';
-              applySlotSelection(state.currentUser, slotId, mode);
+              applyLocalSlotSelection(state.currentUser, slotId, mode);
               setInspectedSlot(day.id, hourIdx, state.duration);
               renderAll();
+              persistUserVotesToCloud(state.currentUser, state.votes[state.currentUser] || []);
             });
 
             td.appendChild(btn);
@@ -416,7 +564,9 @@
         document.addEventListener('mouseup', () => {
           if (isDragging) {
             isDragging = false;
-            saveState();
+            if (state.currentUser) {
+              persistUserVotesToCloud(state.currentUser, state.votes[state.currentUser] || []);
+            }
           }
         });
       }
@@ -435,7 +585,7 @@
         return new Set(Array.isArray(arr) ? arr : []);
       }
 
-      function applySlotSelection(nickname, slotId, mode) {
+      function applyLocalSlotSelection(nickname, slotId, mode) {
         const set = getUserSlots(nickname);
         if (mode === 'add') {
           set.add(slotId);
@@ -443,7 +593,6 @@
           set.delete(slotId);
         }
         state.votes[nickname] = Array.from(set);
-        saveState();
       }
 
       function setInspectedSlot(dayId, startIndex, duration) {
@@ -476,7 +625,6 @@
             const sliceHours = HOURS.slice(i, i + durationHours);
             const sliceSlotIds = sliceHours.map((h) => makeSlotId(day.id, h.key));
 
-            // ผู้ที่ว่าง "ตลอดทุกชั่วโมง" ในช่วงที่เลือก
             let commonVoters = null;
             sliceSlotIds.forEach((sId) => {
               const list = new Set(votersMap.get(sId) || []);
@@ -504,7 +652,6 @@
           }
         });
 
-        // เรียงจากจำนวนคนว่างมากที่สุดไปน้อยที่สุด แล้วเรียงตามวันและเวลา
         results.sort((a, b) => {
           if (b.count !== a.count) return b.count - a.count;
           if (a.dayId !== b.dayId) return a.dayId.localeCompare(b.dayId);
@@ -530,7 +677,6 @@
           els.activeUserSlotCount.textContent = '';
         }
 
-        // แสดงชิปรายชื่อเพื่อนที่โหวตแล้ว
         els.voterChips.innerHTML = '';
         if (nicknames.length === 0) {
           els.voterChips.innerHTML = '<span class="text-xs text-slate-400">ยังไม่มีผู้โหวต เริ่มพิมพ์ชื่อเล่นคนแรกได้เลย!</span>';
@@ -554,7 +700,7 @@
           chip.addEventListener('click', () => {
             state.currentUser = name;
             els.nicknameInput.value = name;
-            saveState();
+            saveSessionNickname(name);
             renderAll();
             showToast(`สลับไปที่ชื่อเล่น "${name}" แล้ว`);
           });
@@ -574,7 +720,6 @@
           const count = voters.length;
           const isMine = mySlots.has(slotId);
 
-          // คำนวณระดับสีความหนาแน่น (Heat Map)
           const ratio = count / totalParticipants;
           let heatClass = 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100';
           if (count > 0 && ratio <= 0.25) {
@@ -644,7 +789,6 @@
         const votersMap = getVotersBySlotMap();
 
         if (!state.inspectedSlot) {
-          // เลือกช่วงเวลาอันดับ 1 อัตโนมัติหากมีข้อมูล
           const best = computeRecommendedWindows(state.duration)[0];
           if (best && best.count > 0) {
             state.inspectedSlot = {
@@ -707,7 +851,6 @@
           .replace(/'/g, '&#39;');
       }
 
-      // คัดลอกสรุปผลโพลลงคลิปบอร์ดสำหรับแปะในกลุ่มแชท
       function copySummaryToClipboard() {
         const total = Object.keys(state.votes).length;
         const duration = Number(state.duration) || 2;
@@ -733,7 +876,6 @@
 
         const text = lines.join('\n');
 
-        // ใช้ execCommand เป็นหลักเพื่อความเสถียรใน iFrame
         const textarea = document.createElement('textarea');
         textarea.value = text;
         textarea.setAttribute('readonly', '');
@@ -758,7 +900,7 @@
       }
 
       // ลงทะเบียนหรือสลับชื่อเล่น
-      els.nicknameForm.addEventListener('submit', (e) => {
+      els.nicknameForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const cleaned = els.nicknameInput.value.trim().replace(/\s+/g, ' ');
         if (!cleaned) {
@@ -774,32 +916,37 @@
         }
 
         state.currentUser = cleaned;
+        saveSessionNickname(cleaned);
+
+        const currentSlots = Array.isArray(state.votes[cleaned]) ? state.votes[cleaned] : [];
         if (!Array.isArray(state.votes[cleaned])) {
           state.votes[cleaned] = [];
         }
-        saveState();
+
         renderAll();
+        await persistUserVotesToCloud(cleaned, currentSlots);
         showToast(`พร้อมโหวตในชื่อ "${cleaned}" แล้วครับ`);
       });
 
       // ล้างเฉพาะช่วงเวลาของชื่อเล่นปัจจุบัน
-      els.clearMyVotesBtn.addEventListener('click', () => {
+      els.clearMyVotesBtn.addEventListener('click', async () => {
         if (!ensureUserSelected()) return;
         state.votes[state.currentUser] = [];
-        saveState();
         renderAll();
+        await persistUserVotesToCloud(state.currentUser, []);
         showToast(`ล้างช่วงเวลาของ "${state.currentUser}" เรียบร้อยแล้ว`);
       });
 
       // ลบชื่อเล่นปัจจุบันออกจากโพล
-      els.deleteMyUserBtn.addEventListener('click', () => {
+      els.deleteMyUserBtn.addEventListener('click', async () => {
         if (!ensureUserSelected()) return;
         const target = state.currentUser;
         delete state.votes[target];
         state.currentUser = '';
         els.nicknameInput.value = '';
-        saveState();
+        saveSessionNickname('');
         renderAll();
+        await removeUserFromCloud(target);
         showToast(`ลบ "${target}" ออกจากโพลแล้ว`);
       });
 
@@ -810,7 +957,6 @@
         if (state.inspectedSlot) {
           state.inspectedSlot.duration = state.duration;
         }
-        saveState();
         renderTopSlots();
         renderSlotDetails();
       });
@@ -818,22 +964,23 @@
       els.copySummaryBtn.addEventListener('click', copySummaryToClipboard);
 
       // ล้างข้อมูลโพลทั้งหมด
-      els.resetDemoBtn.addEventListener('click', () => {
+      els.resetDemoBtn.addEventListener('click', async () => {
         state.currentUser = '';
         state.votes = {};
         state.inspectedSlot = null;
         els.nicknameInput.value = '';
-        saveState();
+        saveSessionNickname('');
         renderAll();
-        showToast('ล้างข้อมูลโพลทั้งหมดเรียบร้อยแล้ว');
+        await clearAllVotesInCloud();
       });
 
       // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บเสร็จสมบูรณ์
       window.addEventListener('DOMContentLoaded', () => {
-        loadState();
+        loadSessionNickname();
         els.durationSelect.value = String(state.duration);
         buildTableStructure();
         renderAll();
+        initCloudSync();
       });
     })();
   </script>
